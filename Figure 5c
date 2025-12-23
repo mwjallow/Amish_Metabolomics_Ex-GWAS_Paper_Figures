@@ -1,0 +1,125 @@
+### run metabolite-clinical trait association analysis ####
+keep_cols <-data.frame(keep_cols)
+
+keep_cols <-c(unique(keep_cols$V1),unique(keep_cols$ENPEP_metabs),
+              unique(keep_cols$WS_QT_allxall_covs))
+
+df <- Wellness_QT_matrix_Select_RGCPID_metabs_all %>% 
+  select(all_of(keep_cols)) %>%
+  mutate(BMI = as.numeric(BMI))
+
+WS_allxall_my_formula <- paste(c(x,ENPEP_metabs[which(!(ENPEP_metabs == x))],WS_QT_allxall_covs), collapse = "+")
+WS_allxall_my_formula <- paste0(WS_QT_matrix, "~", WS_allxall_my_formula)
+WS_allxall_my_formula <- formula(WS_allxall_my_formula)
+ft <- glm(WS_allxall_my_formula, data = df)
+s_ft <- summary(ft)
+print(s_ft)
+
+WS_baseline_allxall_df <- lapply(CMD_Trait_names, function(WS_QT_matrix){
+  WS_QT_names <- lapply(ENPEP_metabs, function(x){
+    if(all(c(x, WS_QT_matrix) %in% names(df))){
+      #WS_baseline_all_my_dt <- data.table::data.table(Wellness_QT_matrix_Select_RGCPID_metabs_all)[, c(x, WS_QT_matrix, WS_QT_allxall_covs), with = F]
+      WS_baseline_all_my_dt <- sapply(JB_test,as.numeric) %>% as.data.frame
+      WS_baseline_all_my_dt <- na.omit(WS_baseline_all_my_dt)
+      if(nrow(WS_baseline_all_my_dt) > 5){
+        WS_allxall_my_formula <- paste(c(x,WS_QT_allxall_covs), collapse = "+")
+        WS_allxall_my_formula <- paste0(WS_QT_matrix, "~", WS_allxall_my_formula)
+        WS_allxall_my_formula <- formula(WS_allxall_my_formula)
+        ft <- glm(WS_allxall_my_formula, data = WS_baseline_all_my_dt)
+        s_ft <- summary(ft)
+        print(s_ft)
+        #conf_intervals <- confint(ft)
+        out <- data.table::data.table(
+          WS_QT_names = WS_QT_matrix,
+          metabolite = x,
+          beta = s_ft$coef[2, 1],
+          pval = s_ft$coef[2, 4],
+          se = s_ft$coef[2, 2],
+          conf_low = s_ft$coef[2, 1]-1.96*s_ft$coef[2, 2],
+          conf_high = s_ft$coef[2, 1]+1.96*s_ft$coef[2, 2],
+          sample_size = nrow(WS_baseline_all_my_dt)
+        )
+        out
+      }
+    }
+  })
+  WS_QT_names <- data.table::rbindlist(WS_QT_names, fill = T)
+  WS_QT_names
+})
+WS_baseline_allxall_JB_edit_res <- data.table::rbindlist(WS_baseline_allxall_JB_edit, fill = TRUE)
+
+### clean the trait names
+
+## remove the WELL and RINT in the names: 
+WS_baseline_allxall_df_res$WS_QT_names <- gsub("__RINT", "",
+                                                    WS_baseline_allxall_JB_edit_res$WS_QT_names)
+
+## merge the metabs info to add the correct metabolite names
+WS_baseline_allxall_df_res <- merge(WS_baseline_allxall_df_res,
+                                         WS_metablite_info,by="GWAS_metabolite_name")
+### plot the association data ###
+# Create a new column to categorize p-values
+WS_baseline_allxall_df_res$pval_category <- cut(
+  WS_baseline_allxall_df_res$pval,
+  breaks = c(-Inf, 0.05, 5.6E-04, Inf),
+  labels = c("P < 5.6E-04", "P < 0.05 > 5.6E-04", "P > 0.05")
+)
+
+# rename the metabolic traits
+WS_baseline_allxall_df_res$CMD_traits <- WS_baseline_allxall_df_res$WS_QT_names
+
+WS_baseline_allxall_df_res$CMD_traits[WS_baseline_allxall_df_res$CMD_traits=="pulse"]<-"Pulse"
+
+CMD_traits_values  <- WS_baseline_allxall_df_res$CMD_traits
+
+# Create a named vector for replacement
+replacement_values  <- c(
+  "calcium" = "Serum calcium",
+  "cholesterol" = "Serum cholesterol",
+  "diastolicBloodPressure" = "Diastolic blood pressure",
+  "meanArterialPressure" = "Mean arterial pressure",
+  "pulse" = "Pulse",
+  "serumPotassium" = "Serum potassium",
+  "serumSodium" = "Serum sodium",
+  "systolicBloodPressure" = "Systolic blood pressure",
+  "triglycerides" = "Serum triglycerides",
+  "VentRate" = "Ventricular rate"
+)
+
+WS_baseline_allxall_df_res$CMD_traits  <- ifelse(
+  CMD_traits_values %in% names(replacement_values),
+  replacement_values[CMD_traits_values],
+  CMD_traits_values
+)
+
+WS_baseline_allxall_df_res$CMD_traits <- factor(WS_baseline_allxall_df_res$CMD_traits,
+                                                     levels = c("Serum calcium","Serum potassium", "Serum sodium",
+                                                                "Serum triglycerides","Serum cholesterol","Mean arterial pressure",
+                                                                "Diastolic blood pressure","Systolic blood pressure","Ventricular rate",
+                                                                "Pulse"))
+
+WS_baseline_allxall_df_res$Metabolites<- WS_baseline_allxall_df_res$Original_Metabolite_name
+WS_baseline_allxall_df_res$Metabolites <- gsub("*", "",
+                                                    WS_baseline_allxall_df_res$Metabolites)
+
+ggplot(WS_baseline_allxall_df_res, aes(x = beta, y = CMD_traits, color = pval_category)) +
+  geom_point() +  # Add the effect size as points
+  geom_errorbarh(aes(xmin = conf_low, xmax = conf_high), height = 0.3) +  # Add horizontal error bars for confidence intervals
+  labs(x = "Beta (95% CI)", y = NULL) +  # Label the axes
+  scale_color_manual(
+    values = c("P > 0.05" = "orange", "P < 0.05 > 5.6E-04" = "blue", "P < 5.6E-04" = "darkgreen"),
+    labels = c("P < 5.6E-04", "P < 0.05 > 5.6E-04", "P > 0.05")
+  ) +  # Add custom colors for P-values
+  theme_linedraw() +  # Use a minimal theme for a clean look
+  theme(
+    axis.text.y = element_text(size = 10),
+    strip.text = element_text(size = 10),  # Make facet labels (group names) font smaller
+    axis.text.x = element_text(size = 10),  # Make x-axis font smaller
+    text = element_text(color = "black"),  # Ensure all text is black
+    axis.title = element_text(color = "black"),  # Explicitly make axis titles black
+    axis.text = element_text(color = "black"),
+    plot.margin = unit(c(0.5, 0.5, 0.5, 0.5), "lines")  # Adjust plot margins to make space for annotations
+  ) +
+  geom_vline(xintercept = 0, color = "red", linetype = "dashed") +  # Add a red dashed line at zero intercept on the x-axis
+  facet_wrap(~ Original_Metabolite_name, nrow = 2)+# Create a separate plot for each variable
+  theme(legend.position = "bottom") 
