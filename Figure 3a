@@ -1,0 +1,110 @@
+### figure 3a Manhattan plot of 939 association for 149 SNPs and 519 metabs ####
+## import the Table S6.2
+Table_S6.2 <- read.csv(file = "Table_S6.2_cleaned.csv")
+
+man_data_Table_S6.2 <- Table_S6.2%>% 
+  group_by(Chr) %>% 
+  summarise(chr_len = max(Pos)) %>% 
+  mutate(tot = cumsum(as.numeric(chr_len)) - chr_len) %>%
+  select(-chr_len) %>% 
+  left_join(Table_S6.2, ., by = "Chr") %>% 
+  arrange(Chr, Pos) %>% 
+  mutate(BPcum = Pos + tot)
+
+# Calculate the center of each chromosome for axis labels
+Tbl_6.2_axisdf <- man_data_Table_S6.2 %>% 
+  group_by(Chr) %>% 
+  summarize(center = (max(BPcum) + min(BPcum)) / 2)
+
+# Define color matching for pathways
+Tbl_6.2_color_match <- c(
+  "Lipid" = "#66c2a5", 
+  "Amino Acid" = "#fc8d62", 
+  "Carbohydrate" = "#8da0cb",
+  "Cofactors and Vitamins" = "#e78ac3", 
+  "Energy" = "#a6d854", 
+  "Nucleotide" = "#ffd92f",
+  "Peptide" = "#e5c494",
+  "Xenobiotics" = "#1f78b4", 
+  "Unnamed" = "#bc80bd", 
+  "Partially Characterized Molecules" = "#fdb462"
+)
+
+ggplot(data=man_data_Table_S6.2, aes(x=BPcum, y=-log10(P_value))) +
+  # Show all points
+  geom_point(data=subset(man_data_Table_S6.2, P_value > 5e-8), aes(color=as.factor(Chr)), alpha=0.8, size=1.5) +
+  geom_point(data=subset(man_data_Table_S6.2, P_value  < 5e-8), aes(color=as.factor(SUPER_PATHWAY)), alpha=0.8, size=1.5) +
+  scale_color_manual(values = color_match) +
+  # Add data labels to points with -log10(P_value) >= -log10(5e-8)
+  geom_label_repel(data=subset(man_data_Table_S6.2, round(-log10(P_value), 1) >=10), 
+                   aes(label=variantEffectGene),
+                   size=2, 
+                   arrow = arrow(length = unit(0.01, "npc")), 
+                   nudge_y = 0.1, 
+                   force = 2, 
+                   max.overlaps = 5, # Increase max.overlaps to allow more labels
+                   segment.color = 'grey50') +
+  # Add vertical lines to separate chromosomes
+  geom_vline(xintercept = Tbl_6.2_axisdf$center, linetype="dashed", color="grey") +
+  # Custom X axis:
+  scale_x_continuous(label = Tbl_6.2_axisdf$Chr, breaks= Tbl_6.2_axisdf$center) +
+  scale_y_continuous(breaks = seq(0, 400, 50), label=seq(0, 400, 50)) +   
+  # Custom the theme:
+  theme_classic() +
+  theme(legend.position="top",  
+        legend.spacing.x = unit(0.1, 'cm'), 
+        legend.spacing.y = unit(0.1, 'cm'), 
+        panel.border = element_blank(),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        plot.margin = margin(0.5, 0.5, 0.5, 0.5, "cm"),
+        axis.text.x = element_text(size=9),  
+        axis.text.y = element_text(size=9),  
+        axis.title=element_text(size=9),
+        panel.grid.major = element_blank(), 
+        panel.grid.minor = element_blank(),
+        panel.background = element_blank()) +
+  labs(x="Chromosome", size=11) +
+  ylab(expression(-log10(Pval)))
+## reprocess data to keep only the point with the smallest P_value for each Chr-variantEffectGene
+filtered_data  <- man_data_Table_S6.2 %>%
+  group_by(Chr, variantEffectGene) %>%
+  filter(P_value == min(P_value)) %>%
+  ungroup()
+
+ggplot(data=man_data_Table_S6.2, aes(x=BPcum, y=-log10(P_value))) +
+  # Show all points
+  geom_point(data=subset(man_data_Table_S6.2, P_value > 5e-8), aes(color=as.factor(Chr)), alpha=0.8, size=1.5) +
+  geom_point(data=subset(man_data_Table_S6.2, P_value  < 5e-8), aes(color=as.factor(SUPER_PATHWAY)), alpha=0.8, size=1.5) +
+  scale_color_manual(values = color_match) +
+  # Add labels for the smallest P_value per Chr-variantEffectGene
+  geom_label_repel(data=filtered_data, 
+                   aes(label=variantEffectGene),
+                   size=2, 
+                   arrow = arrow(length = unit(0.01, "npc")), 
+                   nudge_y = 0.1, 
+                   force = 2, 
+                   max.overlaps = 15, 
+                   segment.color = 'grey50') +
+  # Add vertical lines to separate chromosomes
+  geom_vline(xintercept = Tbl_6.2_axisdf$center, linetype="dashed", color="grey") +
+  # Custom X axis:
+  scale_x_continuous(label = Tbl_6.2_axisdf$Chr, breaks= Tbl_6.2_axisdf$center) +
+  scale_y_continuous(breaks = seq(0, 400, 50), label=seq(0, 400, 50)) +   
+  # Custom the theme:
+  theme_classic() +
+  theme(legend.position="top",  
+        legend.spacing.x = unit(0.1, 'cm'), 
+        legend.spacing.y = unit(0.1, 'cm'), 
+        panel.border = element_blank(),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor.x = element_blank(),
+        plot.margin = margin(0.5, 0.5, 0.5, 0.5, "cm"),
+        axis.text.x = element_text(size=9, angle=45, hjust=1),  
+        axis.text.y = element_text(size=9),  
+        axis.title=element_text(size=9),
+        panel.grid.major = element_blank(), 
+        panel.grid.minor = element_blank(),
+        panel.background = element_blank()) +
+  labs(x="Chromosome", size=11) +
+  ylab(expression(-log10(Pval)))
