@@ -1,0 +1,54 @@
+### create a correlation plot for all the 1015 metabolites ####
+# Extract the super pathways
+Super_Pathway <- sort_data_for_met_corr$SUPER_PATHWAY
+
+# Create a data frame for annotations
+annotation_df <- data.frame(Super_Pathway = Super_Pathway)
+rownames(annotation_df) <- colnames(corr_matrix_data)
+
+Super_Pathway_2 <- sort_data_for_met_corr$SUPER_PATHWAY
+
+annotation_df_2 <- sort_data_for_met_corr %>%
+  select(2,3)
+colnames(annotation_df_2) <- annotation_df_2[1, ]
+annotation_df_2 <- annotation_df_2[-1, ]
+
+# Define colors for each super pathway (customize as needed)
+unique_super_pathways <- unique(Super_Pathway)
+annotation_colors <- list(Super_Pathways = setNames(rainbow(length(unique_super_pathways)), unique_super_pathways))
+annotation_colors_df <-data.frame(annotation_colors)
+
+corr_matrix_data <- sort_data_for_met_corr %>%
+  select(1,4:5984)
+
+corr_matrix_data_2 <- sort_data_for_met_corr %>%
+  select(2,4:5984)
+
+corr_matrix_data <- data.frame(t(corr_matrix_data))
+colnames(corr_matrix_data) <- corr_matrix_data[1, ]
+corr_matrix_data <- corr_matrix_data[-1, ]
+
+corr_matrix_data <- data.frame(apply(corr_matrix_data, 2, as.numeric))
+
+# do the correlation analysis
+corr_matrix <-data.frame(cor(corr_matrix_data[,unlist(lapply(corr_matrix_data, is.numeric))]))
+
+## Create the heatmap with annotations
+
+# Define the breaks with a 0.02 interval
+corr_breaks <- seq(-1, 1, by = 0.02)
+pheatmap(
+  corr_matrix,
+  color = col,
+  annotation_col = annotation_df,
+  annotation_colors = annotation_colors,
+  symm = TRUE,
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+)
+
+## custom correlation gradient
+custom_breaks <- c(-1, -0.8, -0.4, -0.2, 0, 0.2, 0.4, 0.8, 1)
+custom_colors <- colorRampPalette(c("red", "white", "blue"))(length(custom_breaks) - 1)
